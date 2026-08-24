@@ -18,7 +18,7 @@ function player(name, skin, steer) {
     const stat = {
       name, snapshots: 0, bytes: 0, welcome: null, deaths: 0, kills: 0, eats: 0,
       peers: new Set(), sawOtherHuman: false, maxSnakes: 0, lastScore: 0, lastRank: 0,
-      seenIds: new Set(), foodSeen: 0, food: new Map(), err: null,
+      seenIds: new Set(), foodSeen: 0, food: new Map(), jsonBytes: 0, err: null,
     };
     let angle = Math.random() * Math.PI * 2;
     let inputTimer = null;
@@ -47,6 +47,7 @@ function player(name, skin, steer) {
         }
         return;
       }
+      stat.jsonBytes += data.length;
       const msg = JSON.parse(data.toString());
       if (msg.t === 'welcome') stat.welcome = msg;
       else if (msg.t === 'lb') { stat.lastScore = msg.me; stat.lastRank = msg.rank; stat.lbRows = msg.rows.length; }
@@ -77,11 +78,14 @@ function player(name, skin, steer) {
     player('Ella', 'cyan', (x) => x - 0.045),
   ]);
 
+  const secs = RUN_MS / 1000;
   for (const s of [a, b]) {
-    const kb = (s.bytes / 1024).toFixed(1);
-    const rate = (s.bytes / 1024 / (RUN_MS / 1000)).toFixed(1);
+    const snapRate = s.bytes / 1024 / secs;
+    const jsonRate = s.jsonBytes / 1024 / secs;
     console.log(`\n[${s.name}] id=${s.welcome ? s.welcome.id : '-'} err=${s.err || 'none'}`);
-    console.log(`  snapshots=${s.snapshots} (${(s.snapshots / (RUN_MS / 1000)).toFixed(1)}/s) total=${kb}KB rate=${rate}KB/s`);
+    console.log(`  snapshots=${s.snapshots} (${(s.snapshots / secs).toFixed(1)}/s)`);
+    console.log(`  down: ${snapRate.toFixed(1)}KB/s snapshots + ${jsonRate.toFixed(1)}KB/s messages`
+      + ` = ${(snapRate + jsonRate).toFixed(1)}KB/s (${((snapRate + jsonRate) * 3600 / 1024).toFixed(0)}MB/hour)`);
     console.log(`  snakes visible (max)=${s.maxSnakes} distinct ids=${s.seenIds.size} food in view (max)=${s.foodSeen}`);
     console.log(`  saw other human=${s.sawOtherHuman} peers=${[...s.peers].join(', ') || 'none'}`);
     console.log(`  eats=${s.eats} kills=${s.kills} deaths=${s.deaths} score=${s.lastScore} rank=${s.lastRank}/  lbRows=${s.lbRows}`);

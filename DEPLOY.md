@@ -106,8 +106,10 @@ browser — it reports the live rooms and how many humans are in each.
   takes about a minute to wake. Whoever presses PLAY TOGETHER first sees
   *"Waking the server…"* while that happens; it is not broken. WebSocket traffic
   counts as activity, so it will not fall asleep mid-game.
-- **Bandwidth.** Each player uses roughly 17 KB/s, so the 5 GB monthly
-  allowance is around 40 hours of two-player play.
+- **Bandwidth.** Each player receives 12–23 KB/s depending on how crowded their
+  screen is, so two of you costs 80–160 MB an hour. The 5 GB monthly allowance
+  is roughly 30–60 hours of play. `node server/test-bandwidth.js` measures it,
+  and lowering `SNAP_HZ` in `server/room.js` is the dial if you ever need more.
 - **Region.** `render.yaml` deploys to Singapore. If you are both somewhere
   else, change `region` before applying the blueprint — it decides your ping.
 - **Never sleeping** costs $7/month for the smallest paid instance, which is the

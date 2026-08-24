@@ -182,18 +182,39 @@ class Page {
 
 const url = `http://127.0.0.1:${STATIC_PORT}/?server=ws://127.0.0.1:${GAME_PORT}`;
 
-async function joinAs(page, name, spin) {
+async function joinAs(page, name, spin, room = ROOM) {
   await page.eval(`(() => {
-    window.__t = { spin: ${spin}, boostUntil: 0 };
+    window.__t = { spin: ${spin} };
+    window.__seenOther = false;
+    window.__maxRadarHumans = 0;
+    window.__respawns = 0;
     document.getElementById('modeDuo').click();
     document.getElementById('nameInput').value = ${JSON.stringify(name)};
-    document.getElementById('roomInput').value = ${JSON.stringify(ROOM)};
+    document.getElementById('roomInput').value = ${JSON.stringify(room)};
     document.getElementById('playBtn').click();
+
     // Steer in a lazy circle so the snake keeps eating without my hands.
     window.__steer = setInterval(() => {
       Input.aimAngle += window.__t.spin;
       Input.hasAim = true;
     }, 120);
+
+    // Bots kill people. Get back in so the run keeps testing two live players.
+    window.__respawner = setInterval(() => {
+      const panel = document.getElementById('gameover');
+      if (!panel.classList.contains('hidden')) {
+        document.getElementById('againBtn').click();
+        window.__respawns++;
+      }
+    }, 400);
+
+    // Sample continuously: whether they met matters over the whole run, not at
+    // the instant the test happens to look.
+    window.__watch = setInterval(() => {
+      if (Net.world.snakes.some((s) => s.isHuman && !s.isPlayer)) window.__seenOther = true;
+      const humans = Net.radar.filter((b) => b.isHuman).length;
+      if (humans > window.__maxRadarHumans) window.__maxRadarHumans = humans;
+    }, 200);
     return true;
   })()`);
 }
@@ -242,6 +263,9 @@ async function stats(page) {
       buff: Net.buff ? Net.buff.title : null,
       radar: Net.radar.length,
       radarHumans: Net.radar.filter((b) => b.isHuman).length,
+      sawOther: !!window.__seenOther,
+      maxRadarHumans: window.__maxRadarHumans || 0,
+      respawns: window.__respawns || 0,
     };
   })()`);
 }
@@ -250,6 +274,7 @@ async function stats(page) {
 async function suicide(page) {
   await page.eval(`(() => {
     clearInterval(window.__steer);
+    clearInterval(window.__respawner);
     window.__steer = setInterval(() => {
       if (!Net.local) return;
       Input.aimAngle = Math.atan2(Net.local.y, Net.local.x);
@@ -346,8 +371,9 @@ async function soloRun(page) {
       console.log(`  score=${s.score} length=${s.length} rank=${s.rank}/${s.total} ping=${s.ping}ms`);
       console.log(`  visible snakes=${s.snakes} pellets=${s.food} leaderboard rows=${s.boardRows}`);
       console.log(`  predicted body segments=${s.localSegN} predicted score=${s.localScore}`);
-      console.log(`  other humans seen=${JSON.stringify(s.otherHumans)}`);
-      console.log(`  roster=${JSON.stringify(s.peers)} tag="${s.playersTag}"`);
+      console.log(`  met the other human=${s.sawOther} (in view now: ${JSON.stringify(s.otherHumans)})`);
+      console.log(`  radar blips=${s.radar} humans on radar (peak)=${s.maxRadarHumans}`);
+      console.log(`  roster=${JSON.stringify(s.peers)} tag="${s.playersTag}" respawns=${s.respawns}`);
       console.log(`  canvas lit samples=${s.litSamples} buff=${s.buff}`);
     }
 
@@ -378,7 +404,24 @@ async function soloRun(page) {
     }
     console.log(`  died=${died} death panel=${panelShown} after respawn=${JSON.stringify(respawned)}`);
 
+    // No ?server= override: a page opened from home should find the local server.
+    console.log('\nchecking zero-config local connection\u2026');
+    const plain = await Page.open('plain', 9224, `http://127.0.0.1:${STATIC_PORT}/`);
+    await sleep(1000);
+    const resolved = await plain.eval('Net.serverUrl()');
+    await joinAs(plain, 'Homebody', 0.04, 'zeroconf');
+    let plainStatus = 'never joined';
+    for (let i = 0; i < 40; i++) {
+      plainStatus = await plain.eval('Net.status');
+      if (plainStatus === 'joined' || plainStatus === 'error') break;
+      await sleep(250);
+    }
+    console.log(`  resolved server=${resolved} status=${plainStatus}`);
+    await plain.close();
+
     const problems = [];
+    if (resolved !== `ws://127.0.0.1:${GAME_PORT}`) problems.push(`wrong local server url: ${resolved}`);
+    if (plainStatus !== 'joined') problems.push(`zero-config connection failed (${plainStatus})`);
     if (!solo.hudVisible || solo.score <= 0) problems.push('solo mode did not play');
     if (solo.boardRows < 5 || solo.litSamples < 50) problems.push('solo mode did not render');
     if (solo.netUsed) problems.push('solo mode opened a network connection');
@@ -390,10 +433,10 @@ async function soloRun(page) {
     }
     if (respawned && respawned.status !== 'joined') problems.push('respawn dropped the connection');
     if (sa.radar < 5 || sb.radar < 5) problems.push('minimap radar empty');
-    if (sa.radarHumans < 2 || sb.radarHumans < 2) problems.push('radar missing a human');
+    if (sa.maxRadarHumans < 2 || sb.maxRadarHumans < 2) problems.push('radar missing a human');
     if (!sa.hudVisible || !sb.hudVisible) problems.push('a client never entered the game');
-    if (!sa.otherHumans.length) problems.push('Bryan never saw Ella');
-    if (!sb.otherHumans.length) problems.push('Ella never saw Bryan');
+    if (!sa.sawOther) problems.push('Bryan never saw Ella');
+    if (!sb.sawOther) problems.push('Ella never saw Bryan');
     if (sa.score <= 0 && sb.score <= 0) problems.push('nobody scored');
     if (sa.litSamples < 50 || sb.litSamples < 50) problems.push('canvas looks blank');
     if (sa.food < 20 || sb.food < 20) problems.push('pellets missing');
