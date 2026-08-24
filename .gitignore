@@ -1,0 +1,8 @@
+# Build output from package-site.ps1
+dist/
+dist.zip
+
+# OS clutter
+Thumbs.db
+desktop.ini
+.DS_Store
