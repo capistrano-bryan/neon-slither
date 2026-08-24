@@ -2,6 +2,12 @@
 dist/
 dist.zip
 
+# Server dependencies and local run artefacts
+node_modules/
+server/srv.log
+server/srv.err
+server/shot-*.png
+
 # OS clutter
 Thumbs.db
 desktop.ini

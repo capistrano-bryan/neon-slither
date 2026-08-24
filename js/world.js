@@ -1,6 +1,8 @@
 /* Simulation: food, snakes, bot AI, collisions. Rendering lives elsewhere. */
 
 const SEG_STRIDE = 2; // only every Nth segment goes in the collision grid
+const FOOD_REGRID = 0.25; // seconds; pellets barely move, so a full rebuild is rare
+const NO_INPUT = { aim: undefined, boost: false };
 
 class World {
   constructor() {
@@ -14,10 +16,13 @@ class World {
     this.events = [];
     this.time = 0;
     this.usedNames = new Set();
+    this.foodRegridAt = 0;
+    this.foodSeq = 0;
   }
 
   /* -------------------------------- setup -------------------------------- */
 
+  /* Pass playerOpts for single player; omit it when the server adds humans later. */
   reset(playerOpts) {
     this.food.length = 0;
     this.snakes.length = 0;
@@ -25,35 +30,74 @@ class World {
     this.pendingBots.length = 0;
     this.events.length = 0;
     this.usedNames.clear();
+    this.foodGrid.clear();
     this.time = 0;
+    this.foodRegridAt = 0;
 
     for (let i = 0; i < CONFIG.FOOD_TARGET; i++) this.spawnFood();
 
-    // Bots first, so the player can be placed somewhere genuinely clear.
+    // Bots first, so humans can be placed somewhere genuinely clear.
     for (let i = 0; i < CONFIG.BOT_TARGET; i++) this.spawnBot(true);
 
-    const spot = this.findSafeSpawn(CONFIG.WORLD_RADIUS * 0.75, 420);
-    this.player = new Snake({
-      name: playerOpts.name,
+    this.player = playerOpts ? this.addHuman(playerOpts) : null;
+  }
+
+  /*
+   * Adds a human-controlled snake. Steer it by setting snake.input each tick.
+   * Pass opts.near to drop them close to a friend instead of anywhere in the
+   * arena, which is what makes a two-player room feel shared.
+   */
+  addHuman(opts) {
+    const spot = opts.near
+      ? this.findSafeSpawnNear(opts.near.x, opts.near.y, 260, 620, 300)
+      : this.findSafeSpawn(CONFIG.WORLD_RADIUS * 0.75, 420);
+    const snake = new Snake({
+      name: opts.name,
       isPlayer: true,
-      skin: playerOpts.skin,
+      skin: opts.skin,
       x: spot.x,
       y: spot.y,
-      score: playerOpts.score || 0,
-      invincible: playerOpts.invincible,
-      infiniteBoost: playerOpts.infiniteBoost,
+      score: opts.score || 0,
+      invincible: opts.invincible,
+      infiniteBoost: opts.infiniteBoost,
     });
-    this.snakes.push(this.player);
-    this.usedNames.add(playerOpts.name.toLowerCase());
+    snake.input = { aim: snake.angle, boost: false };
+    this.snakes.push(snake);
+    this.usedNames.add(String(opts.name).toLowerCase());
+    return snake;
+  }
+
+  removeSnake(snake) {
+    const i = this.snakes.indexOf(snake);
+    if (i >= 0) this.snakes.splice(i, 1);
+    this.usedNames.delete(String(snake.name).toLowerCase());
   }
 
   /* Random spot that keeps its distance from every existing body. */
   findSafeSpawn(maxRadius, clearance) {
+    return this._safeSpawn(() => randomPointInCircle(maxRadius), clearance);
+  }
+
+  /* Same, but in a ring around a point, so friends land within sight. */
+  findSafeSpawnNear(cx, cy, minDist, maxDist, clearance) {
+    const limit = CONFIG.WORLD_RADIUS - 140;
+    return this._safeSpawn(() => {
+      const a = Math.random() * TAU;
+      const d = lerp(minDist, maxDist, Math.random());
+      let x = cx + Math.cos(a) * d;
+      let y = cy + Math.sin(a) * d;
+      const out = Math.hypot(x, y);
+      if (out > limit) { const k = limit / out; x *= k; y *= k; }
+      return { x, y };
+    }, clearance);
+  }
+
+  _safeSpawn(sample, clearance) {
     const need = clearance * clearance;
     let fallback = null;
     let fallbackDist = -1;
     for (let attempt = 0; attempt < 40; attempt++) {
-      const p = randomPointInCircle(maxRadius);
+      const p = sample();
       let nearest = Infinity;
       for (const s of this.snakes) {
         if (s.dead) continue;
@@ -77,13 +121,17 @@ class World {
       y = p.y;
     }
     const v = value !== undefined ? value : randInt(CONFIG.FOOD_MIN_VALUE, CONFIG.FOOD_MAX_VALUE);
-    this.food.push({
+    const f = {
+      id: ++this.foodSeq,
       x, y,
       value: v,
       r: lerp(CONFIG.FOOD_MIN_R, CONFIG.FOOD_MAX_R, clamp((v - 1) / 8, 0, 1)),
       hue: hue !== undefined ? hue : randInt(0, 359),
       phase: Math.random() * TAU,
-    });
+      gone: false,
+    };
+    this.food.push(f);
+    this.foodGrid.insert(f.x, f.y, f);
   }
 
   spawnBot(initial) {
@@ -108,7 +156,7 @@ class World {
 
   /* -------------------------------- update ------------------------------- */
 
-  update(dt, playerAim, playerBoost) {
+  update(dt) {
     this.time += dt;
     this.events.length = 0;
 
@@ -116,8 +164,9 @@ class World {
       if (s.dead) continue;
       let aim, boost;
       if (s.isPlayer) {
-        aim = playerAim;
-        boost = playerBoost;
+        const inp = s.input || NO_INPUT;
+        aim = inp.aim !== undefined ? inp.aim : s.angle;
+        boost = !!inp.boost;
       } else {
         const plan = this._thinkBot(s, dt);
         aim = plan.aim;
@@ -136,10 +185,15 @@ class World {
   }
 
   _buildGrids() {
-    this.foodGrid.clear();
-    for (let i = 0; i < this.food.length; i++) {
-      const f = this.food[i];
-      this.foodGrid.insert(f.x, f.y, i);
+    // Pellets are near-static and new ones are inserted on spawn, so a full
+    // food rebuild only needs to run often enough to catch magnet drift.
+    if (this.time >= this.foodRegridAt) {
+      this.foodRegridAt = this.time + FOOD_REGRID;
+      this.foodGrid.clear();
+      for (let i = 0; i < this.food.length; i++) {
+        const f = this.food[i];
+        this.foodGrid.insert(f.x, f.y, f);
+      }
     }
 
     this.bodyGrid.clear();
@@ -153,26 +207,22 @@ class World {
   }
 
   _eatFood(dt) {
-    const eaten = [];
+    let eaten = 0;
     for (const s of this.snakes) {
       if (s.dead) continue;
       const r = s.radius;
       const reach = r * CONFIG.MAGNET_RANGE;
-      this.foodGrid.query(s.x, s.y, reach, (fi) => {
-        const f = this.food[fi];
-        if (!f || f.gone) return;
+      this.foodGrid.query(s.x, s.y, reach, (f) => {
+        if (f.gone) return;
         const dx = s.x - f.x;
         const dy = s.y - f.y;
         const d = Math.hypot(dx, dy);
         if (d > reach) return;
         if (d < r + f.r) {
           f.gone = true;
-          eaten.push(fi);
+          eaten++;
           s.grow(f.value);
-          if (s.isPlayer) {
-            Sfx.eat();
-            this.events.push({ type: 'eat', value: f.value });
-          }
+          this.events.push({ type: 'eat', snake: s, value: f.value });
         } else {
           // Gentle magnet so near-misses still feel rewarding.
           const pull = (1 - d / reach) * 260 * dt;
@@ -181,13 +231,14 @@ class World {
         }
       });
     }
-    if (!eaten.length) return;
-    eaten.sort((a, b) => b - a);
-    for (const fi of eaten) {
-      const last = this.food.length - 1;
-      if (fi !== last) this.food[fi] = this.food[last];
-      this.food.pop();
+    if (!eaten) return;
+    // Eaten pellets stay in the grid until the next rebuild; readers skip them.
+    let w = 0;
+    for (let i = 0; i < this.food.length; i++) {
+      const f = this.food[i];
+      if (!f.gone) this.food[w++] = f;
     }
+    this.food.length = w;
     while (this.food.length < CONFIG.FOOD_TARGET) this.spawnFood();
   }
 
@@ -219,7 +270,7 @@ class World {
   }
 
   _kill(snake, killer, killerName) {
-    if (snake.dead) return;
+    if (snake.dead || snake.invincible) return;
     snake.dead = true;
     snake.killedBy = killerName || 'the wall';
 
@@ -334,9 +385,8 @@ class World {
     let best = null;
     let bestScore = -Infinity;
     const range = 620;
-    this.foodGrid.query(bot.x, bot.y, range, (fi) => {
-      const f = this.food[fi];
-      if (!f) return;
+    this.foodGrid.query(bot.x, bot.y, range, (f) => {
+      if (f.gone) return;
       const d = Math.hypot(f.x - bot.x, f.y - bot.y);
       if (d > range) return;
       // Prefer big pellets nearby, and pellets roughly ahead of us.
@@ -349,11 +399,11 @@ class World {
 
   /* ------------------------------ queries -------------------------------- */
 
-  leaderboard(limit) {
+  leaderboard(limit, forSnake) {
     const list = this.snakes
       .filter((s) => !s.dead)
       .sort((a, b) => b.score - a.score);
-    const rank = list.indexOf(this.player) + 1;
+    const rank = list.indexOf(forSnake || this.player) + 1;
     return { rows: list.slice(0, limit), rank, total: list.length };
   }
 }

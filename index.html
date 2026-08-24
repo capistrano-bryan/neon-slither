@@ -43,6 +43,8 @@
 
     <div id="toasts"></div>
 
+    <div id="players" class="hidden"></div>
+
     <canvas id="minimap" width="150" height="150"></canvas>
 
     <button id="boostBtn" type="button" aria-label="Boost">BOOST</button>
@@ -55,13 +57,25 @@
       <h1 class="logo">NEON<span>SLITHER</span></h1>
       <p class="tagline">Eat the glow. Cut them off. Don't touch anyone.</p>
 
+      <div class="modes" role="tablist" aria-label="Game mode">
+        <button id="modeSolo" class="mode sel" type="button" role="tab" aria-selected="true">Solo</button>
+        <button id="modeDuo" class="mode" type="button" role="tab" aria-selected="false">Together</button>
+      </div>
+
       <label class="field">
         <span>Your name</span>
         <input id="nameInput" type="text" maxlength="16" placeholder="Enter a name" autocomplete="off"
                autocapitalize="off" spellcheck="false" />
       </label>
 
+      <label class="field hidden" id="roomField">
+        <span>Room code <small>same code = same arena</small></span>
+        <input id="roomInput" type="text" maxlength="24" placeholder="us" autocomplete="off"
+               autocapitalize="off" spellcheck="false" />
+      </label>
+
       <div id="secretHint" class="secret-hint hidden"></div>
+      <div id="netStatus" class="net-status hidden"></div>
 
       <button id="playBtn" class="primary" type="button">PLAY</button>
 
@@ -73,6 +87,7 @@
       <div class="how">
         <div><b>Desktop</b> &middot; move the mouse to steer, hold click or space to boost</div>
         <div><b>Mobile</b> &middot; drag anywhere to steer, hold BOOST (or a second finger) to sprint</div>
+        <div><b>Together</b> &middot; two humans per room, everyone else is a bot</div>
         <div class="whisper">Rumour has it certain names carry hidden power&hellip;</div>
       </div>
 
@@ -97,11 +112,14 @@
 
   <script src="js/config.js"></script>
   <script src="js/utils.js"></script>
+  <script src="js/protocol.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/input.js"></script>
   <script src="js/snake.js"></script>
   <script src="js/world.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/net-config.js"></script>
+  <script src="js/net.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

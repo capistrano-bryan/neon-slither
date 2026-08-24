@@ -1,7 +1,12 @@
 # Putting Neon Slither on the internet
 
-The game is static files with no backend, so any static host works and all of
-the options below are free. Pick one.
+There are two pieces, and you only need the second one if you want **Together**
+mode:
+
+1. **The page** — static files. Any static host works, all options below are
+   free. Solo mode needs nothing else.
+2. **The game server** — a small Node process for two-player games. See
+   [Together mode](#together-mode-the-game-server) at the end.
 
 ## Option A — Netlify Drop (fastest, ~2 minutes)
 
@@ -72,8 +77,51 @@ folder. Needs a free Cloudflare account. Fastest network of the three.
 - **Custom domain** is optional on all three hosts and free to attach if you
   already own one.
 
-## What is *not* needed
+## Together mode: the game server
 
-No server, database, Node, or build step. No API keys. The game never talks to
-the network after the page loads, so there is nothing to secure and no running
-costs.
+Solo mode is finished at this point. Two-player games need a process that stays
+running and speaks WebSocket, which GitHub Pages and the other static hosts
+cannot do. `render.yaml` sets this up on [Render](https://render.com)'s free
+plan.
+
+1. Push this repo (the server lives in `server/`).
+2. On Render: **New → Blueprint**, pick this repo, apply. It reads
+   `render.yaml`, installs `server/`'s one dependency and starts it.
+3. Copy the service URL it gives you. Open `js/net-config.js` and set
+   `SERVER_URL` to the same host with `wss://`:
+
+```js
+SERVER_URL: 'wss://neon-slither-server.onrender.com',
+```
+
+4. Commit that change. Pages redeploys, and **Together** now works from
+   anywhere.
+
+Check it any time by opening `https://<your-service>.onrender.com/health` in a
+browser — it reports the live rooms and how many humans are in each.
+
+### Things worth knowing about the free plan
+
+- **The first connection is slow.** The server sleeps after 15 idle minutes and
+  takes about a minute to wake. Whoever presses PLAY TOGETHER first sees
+  *"Waking the server…"* while that happens; it is not broken. WebSocket traffic
+  counts as activity, so it will not fall asleep mid-game.
+- **Bandwidth.** Each player uses roughly 17 KB/s, so the 5 GB monthly
+  allowance is around 40 hours of two-player play.
+- **Region.** `render.yaml` deploys to Singapore. If you are both somewhere
+  else, change `region` before applying the blueprint — it decides your ping.
+- **Never sleeping** costs $7/month for the smallest paid instance, which is the
+  only thing that removes the wake-up wait.
+
+### Room codes
+
+Both of you type the same code in the **Room code** box. A room fits two humans
+and turns away a third, so an unusual code is effectively a private game. You
+can also share a link that fills it in: `https://your-site/?room=ourcode`.
+
+### Playing at home instead
+
+If you are on the same Wi-Fi you do not need any of this. Run
+`node server.js` in `server/` alongside `start-server.ps1`, and open the printed
+`http://192.168.x.x:8080/` address on both devices — a page opened from a home
+network address looks for the server on that same machine automatically.

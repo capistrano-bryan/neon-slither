@@ -1,0 +1,26 @@
+# Render blueprint for the multiplayer server.
+#
+# The playable page itself stays on GitHub Pages (instant to load); only the
+# authoritative game server runs here. Render builds straight from the repo, so
+# no local tooling is needed to deploy.
+#
+# Setup: render.com -> New -> Blueprint -> pick this repo. Then copy the
+# service URL into js/net-config.js as wss://<name>.onrender.com.
+#
+# Free plan notes: the service sleeps after 15 idle minutes and takes about a
+# minute to wake, which the game shows as "Waking the server...". WebSocket
+# traffic counts as activity, so it stays awake while you are playing.
+
+services:
+  - type: web
+    name: neon-slither-server
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production

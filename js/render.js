@@ -142,9 +142,8 @@ const Renderer = {
     world.foodGrid.query(
       this.cam.x, this.cam.y,
       Math.max(view.halfW, view.halfH) + 60,
-      (fi) => {
-        const f = world.food[fi];
-        if (!f) return;
+      (f) => {
+        if (f.gone) return;
         if (f.x < view.x0 || f.x > view.x1 || f.y < view.y0 || f.y > view.y1) return;
         const pulse = 0.75 + 0.25 * Math.sin(t * 3 + f.phase);
         ctx.fillStyle = `hsla(${f.hue}, 95%, 62%, 0.16)`;
@@ -178,7 +177,7 @@ const Renderer = {
     ctx.lineWidth = r * 2 + 4;
     ctx.stroke(body);
 
-    const glowing = s.isPlayer || s.boosting || rainbow;
+    const glowing = s.isPlayer || s.isHuman || s.boosting || rainbow;
     if (glowing) {
       ctx.save();
       ctx.shadowColor = skin.glow;
@@ -259,7 +258,10 @@ const Renderer = {
     ctx.font = `600 ${size}px "Segoe UI", system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = s.isPlayer ? 'rgba(255,255,255,0.92)' : 'rgba(210,225,255,0.5)';
+    // The other human stands out from the bots without stealing your own colour.
+    ctx.fillStyle = s.isPlayer ? 'rgba(255,255,255,0.92)'
+      : s.isHuman ? 'rgba(255,214,102,0.95)'
+      : 'rgba(210,225,255,0.5)';
     ctx.fillText(s.name, s.x, s.y - r * 2.1 - size * 0.3);
   },
 
@@ -300,7 +302,8 @@ const Renderer = {
     ctx.restore();
   },
 
-  drawMinimap(mapCanvas, world) {
+  /* Pass blips to draw positions the client only knows coarsely (multiplayer). */
+  drawMinimap(mapCanvas, world, blips) {
     const ctx = mapCanvas.getContext('2d');
     const size = mapCanvas.width;
     const c = size / 2;
@@ -315,13 +318,13 @@ const Renderer = {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    for (const s of world.snakes) {
+    for (const s of blips && blips.length ? blips : world.snakes) {
       if (s.dead) continue;
       const x = c + s.x * scale;
       const y = c + s.y * scale;
-      ctx.fillStyle = s.isPlayer ? '#7dffd0' : 'rgba(180, 200, 240, 0.55)';
+      ctx.fillStyle = s.isPlayer ? '#7dffd0' : s.isHuman ? '#ffd666' : 'rgba(180, 200, 240, 0.55)';
       ctx.beginPath();
-      ctx.arc(x, y, s.isPlayer ? 3.4 : 1.9, 0, TAU);
+      ctx.arc(x, y, s.isPlayer || s.isHuman ? 3.4 : 1.9, 0, TAU);
       ctx.fill();
     }
   },

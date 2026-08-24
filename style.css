@@ -109,6 +109,37 @@ html, body {
 #boardList li .sc { color: var(--muted); }
 #boardList li.me { color: var(--accent); font-weight: 700; }
 #boardList li.me .sc { color: var(--accent); }
+#boardList li.human { color: #ffd666; font-weight: 700; }
+#boardList li.human .sc { color: #ffd666; }
+
+/* Who else is in the room, shown only in Together mode. */
+#players {
+  position: absolute;
+  left: 50%;
+  top: calc(10px + var(--safe-t));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  max-width: 46vw;
+}
+
+#players .peer,
+#players .waiting {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(12, 18, 38, 0.78);
+  border: 1px solid var(--stroke);
+}
+
+#players .peer { color: #ffd666; border-color: rgba(255, 214, 102, 0.45); }
+#players .peer.out { color: var(--muted); border-color: var(--stroke); }
+#players .waiting { color: var(--muted); }
 
 #buffBadge {
   position: absolute;
@@ -281,6 +312,75 @@ html, body {
 }
 
 #nameInput:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(70, 229, 183, 0.15); }
+
+/* Solo / Together switch */
+.modes {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 14px;
+  background: rgba(6, 9, 20, 0.75);
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+}
+
+.mode {
+  flex: 1;
+  padding: 10px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.mode.sel {
+  color: #04140f;
+  background: linear-gradient(100deg, var(--accent), #7ef0d2 60%, var(--accent-2));
+}
+
+.field span small {
+  text-transform: none;
+  letter-spacing: 0.02em;
+  opacity: 0.7;
+}
+
+#roomInput {
+  width: 100%;
+  padding: 13px 16px;
+  font: 600 15px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  background: rgba(6, 9, 20, 0.9);
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  outline: none;
+}
+
+#roomInput:focus { border-color: var(--accent); }
+
+.net-status {
+  margin: -4px 0 12px;
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 12px;
+  color: #cfe6ff;
+  background: rgba(80, 150, 255, 0.12);
+  border: 1px solid rgba(120, 170, 255, 0.35);
+}
+
+.net-status.bad {
+  color: #ffd0d8;
+  background: rgba(255, 76, 108, 0.14);
+  border-color: rgba(255, 110, 140, 0.4);
+}
+
+.primary:disabled { filter: grayscale(0.6) brightness(0.8); cursor: progress; }
 
 .secret-hint {
   margin: -4px 0 12px;
