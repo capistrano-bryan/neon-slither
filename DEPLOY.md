@@ -27,23 +27,26 @@ something like `neon-slither.netlify.app`. To update the game later, re-run
 
 Best if you want the site to update itself whenever you commit.
 
-1. Create an empty repo on GitHub (private is fine — Pages works on private
-   repos for personal accounts too, though the *site* is always public).
-2. Point this repo at it and push the hosting branch:
+1. Create an empty repo on GitHub (public is simplest — Pages sites are public
+   regardless, and private repos need a paid plan for Pages).
+2. Point this repo at it:
 
 ```powershell
 git remote add origin https://github.com/<you>/<repo>.git
-git push -u origin web-hosting
+git push -u origin main
 ```
 
 3. On GitHub: **Settings → Pages → Build and deployment → Source: GitHub
-   Actions**.
-4. The included workflow (`.github/workflows/deploy-pages.yml`) runs on pushes
-   to `web-hosting` and `main`, so the first push already publishes. Watch it
-   under the **Actions** tab; when it finishes it prints the URL, normally
-   `https://<you>.github.io/<repo>/`.
-5. Once you're happy, merge `web-hosting` into `main` and pushes to `main` keep
-   it updated.
+   Actions**. This must be done by hand once — the workflow token is not
+   allowed to enable Pages itself.
+4. The included workflow (`.github/workflows/deploy-pages.yml`) then runs on
+   every push to `main`. Watch it under the **Actions** tab; when it finishes it
+   prints the URL, normally `https://<you>.github.io/<repo>/`.
+
+Deploying from a non-default branch is possible but needs the `github-pages`
+environment to allow that branch (**Settings → Environments → github-pages →
+Deployment branches**), so publishing from `main` is the path of least
+resistance.
 
 The workflow copies only `index.html`, `style.css`, `manifest.webmanifest`, `js`
 and `icons` — the PowerShell scripts and docs stay out of the published site.
