@@ -19,6 +19,9 @@ connect, allow the port through Windows Firewall for **Private** networks (or
 accept the prompt Windows shows the first time). Use `-Port 8100` if 8080 is
 taken.
 
+**On the internet:** see [DEPLOY.md](DEPLOY.md). It's a static site, so hosting
+is free and takes a couple of minutes.
+
 ## Controls
 
 | | Steer | Boost |
@@ -57,7 +60,12 @@ Any other name plays a normal run with the skin you picked.
 ```
 index.html        markup: canvas, HUD, start / game-over screens
 style.css         neon UI styling, mobile-safe layout
+manifest.webmanifest  installable-app metadata (fullscreen, icons)
+icons/            app icons, regenerate with icons/make-icons.ps1
 start-server.ps1  dependency-free static server for phone testing
+package-site.ps1  copies the playable files into dist/ + dist.zip
+netlify.toml      host config: cache headers for a hashless static site
+DEPLOY.md         how to publish it publicly
 js/config.js      tunables, skins, secret-name table, bot names
 js/utils.js       math helpers + spatial hash grid
 js/audio.js       WebAudio blips (no asset files)
