@@ -25,11 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # enablement turns Pages on via the API, so no manual Settings step is
-      # needed before the first run.
+      # Pages must be switched to the "GitHub Actions" source once in the repo
+      # settings; the workflow token is not allowed to enable it.
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Stage the site files
         run: |
